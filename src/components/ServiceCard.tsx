@@ -1,10 +1,15 @@
 import { Link } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import { StudioImage } from './StudioImage';
+import { ShareServiceButton } from './ShareProductButton';
 import { useDesign } from '../contexts/DesignContext';
+import { useStudioData } from '../contexts/StudioDataContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { resolveCardAppearance } from '../utils/designSystem';
-import { SERVICE_CATEGORY_LABELS } from '../utils/studioLogic';
+import {
+  resolveServiceSharePath,
+  SERVICE_CATEGORY_LABELS,
+} from '../utils/studioLogic';
 import type { ServiceItem } from '../types/studio';
 
 interface ServiceCardProps {
@@ -13,10 +18,12 @@ interface ServiceCardProps {
 }
 
 export function ServiceCard({ service, forceList = false }: ServiceCardProps) {
+  const { services } = useStudioData();
   const { design, viewport, isEmbeddedPreview, previewThemeOverride } = useDesign();
   const { activeTheme } = useTheme();
   const theme = previewThemeOverride ?? activeTheme;
 
+  const servicePath = resolveServiceSharePath(service, services);
   const itemOverride = design.services.itemOverrides[service.id];
   const {
     card,
@@ -69,7 +76,7 @@ export function ServiceCard({ service, forceList = false }: ServiceCardProps) {
             className="font-display leading-snug line-clamp-2"
             style={{ fontSize: `${card.titleSizePx}px`, fontWeight: card.titleWeight }}
           >
-            <Link to={`/layanan/${service.slug}`} onClick={blockLink} className="hover:underline">
+            <Link to={servicePath} onClick={blockLink} className="hover:underline">
               {service.title}
             </Link>
           </h3>
@@ -80,7 +87,7 @@ export function ServiceCard({ service, forceList = false }: ServiceCardProps) {
           )}
           {card.showActionButton && (
             <div className="pt-1.5 grid grid-cols-2 gap-1.5 w-full">
-              <Link to={`/layanan/${service.slug}`} onClick={blockLink} className="nb-btn nb-btn-surface nb-btn-xs w-full">
+              <Link to={servicePath} onClick={blockLink} className="nb-btn nb-btn-surface nb-btn-xs w-full">
                 Detail
               </Link>
               <Link
@@ -94,6 +101,11 @@ export function ServiceCard({ service, forceList = false }: ServiceCardProps) {
             </div>
           )}
         </div>
+        <ShareServiceButton
+          service={service}
+          variant="card-overlay"
+          className="absolute top-2 left-2 z-20"
+        />
       </article>
     );
   }
@@ -109,32 +121,43 @@ export function ServiceCard({ service, forceList = false }: ServiceCardProps) {
           : 'flex-col'
       }`}
     >
-      <Link
-        to={`/layanan/${service.slug}`}
-        onClick={blockLink}
-        className={`relative block overflow-hidden shrink-0 ${
+      <div
+        className={`relative overflow-hidden shrink-0 ${
           isHorizontal
-            ? 'w-[38%] min-w-[100px] border-r-2 border-[#171717]'
+            ? imagePos === 'right'
+              ? 'w-[38%] min-w-[100px] border-l-2 border-[#171717]'
+              : 'w-[38%] min-w-[100px] border-r-2 border-[#171717]'
             : 'w-full border-b-2 border-[#171717]'
         }`}
         style={card.borderColor ? { borderColor: card.borderColor } : undefined}
-        aria-label={`Lihat detail layanan ${service.title}`}
       >
-        <StudioImage
-          src={service.imageUrl}
-          driveFileId={service.driveFileId}
-          cacheVersion={service.updatedAt}
-          alt={service.title}
-          accentColor={service.accentColor}
-          aspectClass={isHorizontal ? 'h-full min-h-[116px] w-full' : aspectClass}
-          className="group-hover:scale-[1.03]"
+        <Link
+          to={servicePath}
+          onClick={blockLink}
+          className="block w-full h-full focus-visible:outline-none"
+          aria-label={`Lihat detail layanan ${service.title}`}
+        >
+          <StudioImage
+            src={service.imageUrl}
+            driveFileId={service.driveFileId}
+            cacheVersion={service.updatedAt}
+            alt={service.title}
+            accentColor={service.accentColor}
+            aspectClass={isHorizontal ? 'h-full min-h-[116px] w-full' : aspectClass}
+            className="group-hover:scale-[1.03]"
+          />
+          {card.showPrice && card.pricePosition === 'top_badge' && (
+            <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-[3px] bg-[#0F3D3A] text-[#F3C95B] font-mono font-bold text-[10px] border border-[#171717] max-w-[calc(100%-2.75rem)] truncate">
+              {service.priceLabel}
+            </span>
+          )}
+        </Link>
+        <ShareServiceButton
+          service={service}
+          variant="card-overlay"
+          className="absolute top-1.5 left-1.5 z-20 !w-7 !h-7 sm:!w-8 sm:!h-8"
         />
-        {card.showPrice && card.pricePosition === 'top_badge' && (
-          <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-[3px] bg-[#0F3D3A] text-[#F3C95B] font-mono font-bold text-[10px] border border-[#171717] max-w-[90%] truncate">
-            {service.priceLabel}
-          </span>
-        )}
-      </Link>
+      </div>
 
       <div className={`${paddingClass} flex flex-col flex-1 gap-2 min-w-0 ${textAlignClass}`}>
         <div className="space-y-1 flex-1 flex flex-col w-full">
@@ -156,7 +179,7 @@ export function ServiceCard({ service, forceList = false }: ServiceCardProps) {
             }}
           >
             <Link
-              to={`/layanan/${service.slug}`}
+              to={servicePath}
               onClick={blockLink}
               className="hover:text-[#0F3D3A] transition-colors"
             >
@@ -190,11 +213,11 @@ export function ServiceCard({ service, forceList = false }: ServiceCardProps) {
         </div>
 
         {card.showActionButton && (
-          <div className="pt-2 border-t border-[#171717]/15 grid grid-cols-2 gap-1.5 mt-auto w-full">
+          <div className="pt-2 border-t border-[#171717]/15 grid grid-cols-2 gap-1 sm:gap-1.5 mt-auto w-full">
             <Link
-              to={`/layanan/${service.slug}`}
+              to={servicePath}
               onClick={blockLink}
-              className="nb-btn nb-btn-surface nb-btn-xs w-full"
+              className="nb-btn nb-btn-surface nb-btn-xs w-full !px-1 sm:!px-2"
             >
               Detail
             </Link>
@@ -202,7 +225,7 @@ export function ServiceCard({ service, forceList = false }: ServiceCardProps) {
               to={`/checkout?service=${encodeURIComponent(service.slug)}`}
               onClick={blockLink}
               style={primaryBtnStyle}
-              className="nb-btn nb-btn-primary nb-btn-xs w-full"
+              className="nb-btn nb-btn-primary nb-btn-xs w-full !px-1 sm:!px-2"
             >
               Pesan
               <ArrowRight className="w-2.5 h-2.5 hidden sm:inline shrink-0" />

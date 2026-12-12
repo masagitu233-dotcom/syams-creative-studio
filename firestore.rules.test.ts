@@ -122,7 +122,31 @@ test('Site design collection isolates draft/previous to admins and restricts mut
   );
   assert.match(rulesSource, /match \/site_design\/\{designId\}[\s\S]*?allow delete: if false;/);
   assert.ok(blueprint.entities.ActivityLog.properties.entityType.enum.includes('site_design'));
+  assert.ok(blueprint.entities.ActivityLog.properties.entityType.enum.includes('share_template'));
 });
+
+test('Share templates collection enforces published-only public reads and isolated admin-only writes', () => {
+  assert.match(rulesSource, /function isValidShareTemplate\(data, templateId\)/);
+  assert.match(
+    rulesSource,
+    /match \/share_templates\/\{templateId\}[\s\S]*?allow get: if isValidId\(templateId\) && templateId in \['product', 'service'\] && \(existing\(\)\.isPublished == true \|\| isAdmin\(\)\);/
+  );
+  assert.match(
+    rulesSource,
+    /match \/share_templates\/\{templateId\}[\s\S]*?allow list: if resource\.data\.isPublished == true \|\| isAdmin\(\);/
+  );
+  assert.match(
+    rulesSource,
+    /match \/share_templates\/\{templateId\}[\s\S]*?allow create: if isVerifiedUser\(\) &&[\s\S]*?templateId in \['product', 'service'\] &&[\s\S]*?isValidShareTemplate\(incoming\(\), templateId\) &&[\s\S]*?incoming\(\)\.updatedAt == request\.time &&[\s\S]*?isAdmin\(\);/
+  );
+  assert.match(
+    rulesSource,
+    /match \/share_templates\/\{templateId\}[\s\S]*?allow update: if isVerifiedUser\(\) &&[\s\S]*?incoming\(\)\.type == existing\(\)\.type &&[\s\S]*?incoming\(\)\.diff\(existing\(\)\)\.affectedKeys\(\)\.hasOnly\(\['template', 'isPublished', 'updatedBy', 'updatedAt'\]\);/
+  );
+  assert.match(rulesSource, /match \/share_templates\/\{templateId\}[\s\S]*?allow delete: if false;/);
+  assert.equal(blueprint.entities.ShareTemplate.properties.template.maxLength, 3000);
+});
+
 
 
 

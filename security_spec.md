@@ -9,6 +9,7 @@
 6. **Media Visibility Partition**: `/media` documents with `visibility == 'private'` are readable only by `ownerUid == request.auth.uid` or `isAdmin()`. Customers may only register `private` media owned by themselves; only admins can register `public` media, update metadata, or delete media assets.
 7. **Drive Folder Cache Isolation**: `/drive_folders/{folderKey}` stores Google Drive folder ID mappings for the studio hierarchy (`SYAMS CREATIVE STUDIO` and subfolders) and is strictly accessible (`get`, `list`, `create`, `update`, `delete`) by verified administrators only.
 8. **Immutable Audit Logs**: `/activity_logs` are append-only by admins (`update` and `delete` are denied for everyone).
+9. **Published Share Template Isolation**: `/share_templates/{templateId}` (`templateId in ['product', 'service']`) can only be read by visitors when `isPublished == true`. Only verified admins can create or update templates; `type` is locked to `templateId` so product and service templates never overwrite each other.
 
 ## 2. The "Dirty Dozen" Adversarial Payloads
 1. **Self-Admin Privilege Escalation**: Regular user writes `/admins/{uid}` with `{ role: "super_admin" }` -> DENIED.
@@ -22,4 +23,5 @@
 9. **Draft Service Leakage**: Anonymous user reads `/services/{id}` where `isPublished == false` -> DENIED.
 10. **ID Poisoning**: Attacker writes document with 200-char or invalid-character ID (`../../evil`) -> DENIED.
 11. **Unverified Email Admin Spoof**: Attacker signs in with matching email but `email_verified == false` -> DENIED.
-12. **Audit Log & Drive Folder Tampering**: Regular user attempts to read/write `/drive_folders/{key}` or admin attempts to `update`/`delete` `/activity_logs/{id}` -> DENIED.
+12. **Audit Log, Drive Folder & Share Template Tampering**: Regular user attempts to read/write `/drive_folders/{key}`, read unpublished `/share_templates/{id}`, or mutate `/share_templates/{id}` -> DENIED.
+

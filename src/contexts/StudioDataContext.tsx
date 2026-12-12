@@ -11,14 +11,20 @@ import {
   subscribePublicFaqs,
   subscribePublicPortfolio,
   subscribePublicServices,
+  subscribePublicShareTemplates,
   subscribeSiteSettings,
 } from '../services/firestoreService';
-import { normalizeBrandDisplayText } from '../utils/studioLogic';
+import {
+  DEFAULT_PRODUCT_SHARE_TEMPLATE,
+  DEFAULT_SERVICE_SHARE_TEMPLATE,
+  normalizeBrandDisplayText,
+} from '../utils/studioLogic';
 import type {
   DigitalProductItem,
   FaqItem,
   PortfolioItem,
   ServiceItem,
+  ShareTemplateKind,
   SiteSettings,
   ToastNotice,
 } from '../types/studio';
@@ -29,6 +35,7 @@ interface StudioDataContextValue {
   portfolio: PortfolioItem[];
   faqs: FaqItem[];
   siteSettings: SiteSettings;
+  shareTemplates: Record<ShareTemplateKind, string>;
   loadingServices: boolean;
   loadingProducts: boolean;
   loadingPortfolio: boolean;
@@ -50,6 +57,10 @@ export function StudioDataProvider({ children }: { children: React.ReactNode }) 
   const [livePortfolio, setLivePortfolio] = useState<PortfolioItem[] | null>(null);
   const [liveFaqs, setLiveFaqs] = useState<FaqItem[] | null>(null);
   const [liveSettings, setLiveSettings] = useState<SiteSettings | null>(null);
+  const [liveShareTemplates, setLiveShareTemplates] = useState<Record<ShareTemplateKind, string>>({
+    product: DEFAULT_PRODUCT_SHARE_TEMPLATE,
+    service: DEFAULT_SERVICE_SHARE_TEMPLATE,
+  });
 
   const [loadingServices, setLoadingServices] = useState(true);
   const [loadingProducts, setLoadingProducts] = useState(true);
@@ -122,6 +133,15 @@ export function StudioDataProvider({ children }: { children: React.ReactNode }) 
       }
     );
 
+    const unsubShareTemplates = subscribePublicShareTemplates(
+      (templates) => {
+        setLiveShareTemplates(templates);
+      },
+      () => {
+        // Silently keep default templates when offline or unconfigured
+      }
+    );
+
     return () => {
       window.clearTimeout(settingsTimeout);
       unsubServices();
@@ -129,6 +149,7 @@ export function StudioDataProvider({ children }: { children: React.ReactNode }) 
       unsubPortfolio();
       unsubFaqs();
       unsubSettings();
+      unsubShareTemplates();
     };
   }, []);
 
@@ -193,6 +214,7 @@ export function StudioDataProvider({ children }: { children: React.ReactNode }) 
         portfolio,
         faqs,
         siteSettings,
+        shareTemplates: liveShareTemplates,
         loadingServices,
         loadingProducts,
         loadingPortfolio,

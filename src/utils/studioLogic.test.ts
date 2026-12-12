@@ -5,17 +5,26 @@ import {
   buildDrivePublicCdnUrl,
   buildMediaImageCandidates,
   buildMediaProxyUrl,
+  buildProductShareNarrative,
+  buildProductShareUrl,
   buildProductWhatsappMessage,
+  buildServiceShareNarrative,
+  buildServiceShareUrl,
+  buildWhatsappShareIntentUrl,
   canDeleteMediaAsset,
   classifyMediaHttpFailure,
   computeCatalogStats,
   computeOrderStats,
+  DEFAULT_PRODUCT_SHARE_TEMPLATE,
+  DEFAULT_SERVICE_SHARE_TEMPLATE,
   DEFAULT_VISUAL_THEME,
   extractDriveFileId,
   extractMediaCacheVersion,
   filterAndSortOrders,
   filterDigitalProducts,
   findMediaUsages,
+  findProductByUrlParam,
+  findServiceByUrlParam,
   formatRupiah,
   formatServicePriceLabel,
   generateOrderCode,
@@ -29,13 +38,17 @@ import {
   normalizeMediaCacheVersion,
   normalizeVisualTheme,
   normalizeWhatsappNumber,
+  performClipboardCopy,
   promoteGalleryItemToPrimary,
   readCachedVisualTheme,
+  renderShareNarrative,
   reorderGalleryItems,
   resolveEffectiveVisualTheme,
   resolveInitialThemeState,
+  resolveShareTemplateText,
   sanitizeExternalUrl,
   sanitizeHttpUrl,
+  SHARE_TEMPLATE_VARIABLES,
   THEME_CACHE_STORAGE_KEY,
   validateContactInput,
   validateDigitalProductInput,
@@ -44,6 +57,7 @@ import {
   validateOrderInput,
   validatePortfolioInput,
   validateServiceInput,
+  validateShareTemplateInput,
   VISUAL_THEME_OPTIONS,
   writeCachedVisualTheme,
 } from './studioLogic';
@@ -873,7 +887,208 @@ test('isDarkColorHex accurately classifies dark vs light hex surfaces and respec
   assert.equal(isDarkColorHex('', false), false);
 });
 
+test('product share path and URL helpers produce unique stable URLs without using array index', () => {
+  const items = [
+    { id: 'prod-ppt-edukasi-pro', slug: 'template-ppt-pembelajaran-interaktif', isPublished: true },
+    { id: 'prod-poster-kajian-bundle', slug: 'paket-poster-kajian-dan-acara-kampus', isPublished: true },
+  ];
 
+  const url1 = buildProductShareUrl(items[0], 'https://studio.osamaaa.com/', items);
+  const url2 = buildProductShareUrl(items[1], 'https://studio.osamaaa.com', items);
 
+  assert.equal(url1, 'https://studio.osamaaa.com/produk/template-ppt-pembelajaran-interaktif');
+  assert.equal(url2, 'https://studio.osamaaa.com/produk/paket-poster-kajian-dan-acara-kampus');
+  assert.notEqual(url1, url2);
 
+  // If two published items ever share the same slug, fallback to unique product.id guarantees uniqueness
+  const colliding = [
+    { id: 'prod-a', slug: 'produk-kembar', isPublished: true },
+    { id: 'prod-b', slug: 'produk-kembar', isPublished: true },
+  ];
+  assert.equal(
+    buildProductShareUrl(colliding[0], 'https://studio.osamaaa.com', colliding),
+    'https://studio.osamaaa.com/produk/prod-a'
+  );
+  assert.equal(
+    buildProductShareUrl(colliding[1], 'https://studio.osamaaa.com', colliding),
+    'https://studio.osamaaa.com/produk/prod-b'
+  );
+});
+
+test('findProductByUrlParam resolves published products by slug or id and rejects unavailable products', () => {
+  const items = [
+    { id: 'prod-1', slug: 'template-ppt-interaktif', isPublished: true, title: 'PPT Interaktif' },
+    { id: 'prod-2', slug: 'paket-poster-kajian', isPublished: true, title: 'Poster Kajian' },
+    { id: 'prod-3', slug: 'produk-draft', isPublished: false, title: 'Draft Product' },
+  ];
+
+  assert.equal(findProductByUrlParam(items, 'template-ppt-interaktif')?.id, 'prod-1');
+  assert.equal(findProductByUrlParam(items, 'prod-2')?.id, 'prod-2');
+  assert.equal(findProductByUrlParam(items, 'TEMPLATE-PPT-INTERAKTIF')?.id, 'prod-1');
+  assert.equal(findProductByUrlParam(items, 'produk-draft'), undefined);
+  assert.equal(findProductByUrlParam(items, 'produk-tidak-ada'), undefined);
+  assert.equal(findProductByUrlParam(items, '0'), undefined);
+});
+
+test('performClipboardCopy uses Clipboard API first, then execCommand fallback, then manual mode', async () => {
+  const primary = await performClipboardCopy('https://studio.osamaaa.com/produk/a', {
+    writeClipboard: async () => {},
+    execCopyFallback: () => false,
+  });
+  assert.deepEqual(primary, { copied: true, method: 'clipboard_api' });
+
+  const secondary = await performClipboardCopy('https://studio.osamaaa.com/produk/a', {
+    writeClipboard: async () => {
+      throw new Error('NotAllowedError');
+    },
+    execCopyFallback: () => true,
+  });
+  assert.deepEqual(secondary, { copied: true, method: 'exec_command' });
+
+  const manual = await performClipboardCopy('https://studio.osamaaa.com/produk/a', {
+    writeClipboard: async () => {
+      throw new Error('Blocked');
+    },
+    execCopyFallback: () => false,
+  });
+  assert.deepEqual(manual, { copied: false, method: 'manual' });
+});
+
+test('service share path and URL helpers produce unique stable URLs without using array index', () => {
+  const items = [
+    { id: 'website-aplikasi', slug: 'website-aplikasi', isPublished: true },
+    { id: 'editing-video-konten', slug: 'editing-video-konten', isPublished: true },
+  ];
+
+  const url1 = buildServiceShareUrl(items[0], 'https://studio.osamaaa.com/', items);
+  const url2 = buildServiceShareUrl(items[1], 'https://studio.osamaaa.com', items);
+
+  assert.equal(url1, 'https://studio.osamaaa.com/layanan/website-aplikasi');
+  assert.equal(url2, 'https://studio.osamaaa.com/layanan/editing-video-konten');
+  assert.notEqual(url1, url2);
+
+  // If two published services share the same slug, fallback to unique service.id preserves uniqueness
+  const colliding = [
+    { id: 'srv-a', slug: 'layanan-kembar', isPublished: true },
+    { id: 'srv-b', slug: 'layanan-kembar', isPublished: true },
+  ];
+  assert.equal(
+    buildServiceShareUrl(colliding[0], 'https://studio.osamaaa.com', colliding),
+    'https://studio.osamaaa.com/layanan/srv-a'
+  );
+  assert.equal(
+    buildServiceShareUrl(colliding[1], 'https://studio.osamaaa.com', colliding),
+    'https://studio.osamaaa.com/layanan/srv-b'
+  );
+});
+
+test('findServiceByUrlParam resolves published services by slug or id and rejects unavailable services', () => {
+  const items = [
+    { id: 'website-aplikasi', slug: 'website-aplikasi', isPublished: true, title: 'Website & Aplikasi' },
+    { id: 'poster-desain-grafis', slug: 'poster-desain-grafis', isPublished: true, title: 'Poster & Desain' },
+    { id: 'srv-draft', slug: 'layanan-draft', isPublished: false, title: 'Draft Service' },
+  ];
+
+  assert.equal(findServiceByUrlParam(items, 'website-aplikasi')?.id, 'website-aplikasi');
+  assert.equal(findServiceByUrlParam(items, 'poster-desain-grafis')?.id, 'poster-desain-grafis');
+  assert.equal(findServiceByUrlParam(items, 'WEBSITE-APLIKASI')?.id, 'website-aplikasi');
+  assert.equal(findServiceByUrlParam(items, 'layanan-draft'), undefined);
+  assert.equal(findServiceByUrlParam(items, 'layanan-tidak-ada'), undefined);
+  assert.equal(findServiceByUrlParam(items, '0'), undefined);
+});
+
+test('share template defaults, dynamic variable substitution, and missing-value cleanup work accurately', () => {
+  assert.deepEqual(
+    SHARE_TEMPLATE_VARIABLES.map((v) => v.token),
+    ['{name}', '{description}', '{price}', '{category}', '{link}', '{brand}']
+  );
+
+  // Default templates include required copy and placeholders
+  assert.match(DEFAULT_PRODUCT_SHARE_TEMPLATE, /\*\*\{name\}\*\*/);
+  assert.match(DEFAULT_PRODUCT_SHARE_TEMPLATE, /🔎 Lihat detail produk:\n\{link\}/);
+  assert.match(DEFAULT_PRODUCT_SHARE_TEMPLATE, /OSAMA CREATIVE STUDIO/);
+
+  assert.match(DEFAULT_SERVICE_SHARE_TEMPLATE, /\*\*Layanan \{name\}\*\*/);
+  assert.match(DEFAULT_SERVICE_SHARE_TEMPLATE, /🔎 Lihat detail layanan:\n\{link\}/);
+  assert.match(DEFAULT_SERVICE_SHARE_TEMPLATE, /OSAMA CREATIVE STUDIO/);
+
+  // Product narrative with full values
+  const prodRes = buildProductShareNarrative({
+    product: {
+      id: 'prod-1',
+      slug: 'deck-presentasi-pro',
+      title: 'Deck Presentasi Bisnis',
+      summary: '50 slide modern siap pakai untuk presentasi perusahaan.',
+      price: 35000,
+      showPrice: true,
+      category: 'template_ppt',
+    },
+    origin: 'https://studio.osamaaa.com',
+  });
+  assert.equal(prodRes.shareUrl, 'https://studio.osamaaa.com/produk/deck-presentasi-pro');
+  assert.match(prodRes.narrative, /✨ \*\*Deck Presentasi Bisnis\*\*/);
+  assert.match(prodRes.narrative, /50 slide modern siap pakai/);
+  assert.match(prodRes.narrative, /https:\/\/studio\.osamaaa\.com\/produk\/deck-presentasi-pro/);
+  assert.doesNotMatch(prodRes.narrative, /\{name\}|\{description\}|\{price\}|\{category\}|\{link\}|\{brand\}/);
+
+  // Missing/empty description & hidden price do not leak raw {var} or 3+ blank lines
+  const emptyVarsRes = buildProductShareNarrative({
+    product: {
+      id: 'prod-2',
+      slug: 'aset-kosong',
+      title: 'Produk Ringkas',
+      summary: '',
+      price: 0,
+      showPrice: false,
+      category: 'template_poster',
+    },
+    origin: 'https://studio.osamaaa.com',
+    template: 'Promo {name}\n\n{description}\n\nHarga: {price}\nKategori: {category}\nBrand: {brand}\n{link}',
+  });
+  assert.doesNotMatch(emptyVarsRes.narrative, /\{[a-z]+\}/i);
+  assert.doesNotMatch(emptyVarsRes.narrative, /\n{3,}/);
+  assert.match(emptyVarsRes.narrative, /Kategori: Template Poster/);
+  assert.match(emptyVarsRes.narrative, /Brand: OSAMA CREATIVE STUDIO/);
+
+  // Case-insensitive token matching & whitespace cleanup
+  const customRendered = renderShareNarrative('Halo {NAME} ({PRICE}) - {Brand} -> {LINK}', {
+    name: 'Jasa Video',
+    price: '',
+    brand: 'OSAMA CREATIVE STUDIO',
+    link: 'https://studio.osamaaa.com/layanan/video',
+  });
+  assert.equal(customRendered, 'Halo Jasa Video () - OSAMA CREATIVE STUDIO -> https://studio.osamaaa.com/layanan/video');
+});
+
+test('service narrative resolution stays isolated from product template and builds valid WhatsApp intent', () => {
+  assert.equal(resolveShareTemplateText('product', ''), DEFAULT_PRODUCT_SHARE_TEMPLATE);
+  assert.equal(resolveShareTemplateText('service', '   '), DEFAULT_SERVICE_SHARE_TEMPLATE);
+  assert.equal(resolveShareTemplateText('product', 'Custom Produk {name}'), 'Custom Produk {name}');
+
+  const serviceRes = buildServiceShareNarrative({
+    service: {
+      id: 'website-aplikasi',
+      slug: 'website-aplikasi',
+      title: 'Pembuatan Website & Aplikasi',
+      shortDescription: 'Website cepat, responsif, dan terstruktur untuk bisnis.',
+      priceLabel: 'Rp50.000–Rp300.000',
+      category: 'web_app',
+    },
+    origin: 'https://studio.osamaaa.com',
+  });
+
+  assert.equal(serviceRes.shareUrl, 'https://studio.osamaaa.com/layanan/website-aplikasi');
+  assert.match(serviceRes.narrative, /✨ \*\*Layanan Pembuatan Website & Aplikasi\*\*/);
+  assert.match(serviceRes.narrative, /https:\/\/studio\.osamaaa\.com\/layanan\/website-aplikasi/);
+  assert.doesNotMatch(serviceRes.narrative, /\{[a-z]+\}/i);
+
+  const waUrl = buildWhatsappShareIntentUrl(serviceRes.narrative);
+  assert.ok(waUrl.startsWith('https://wa.me/?text='));
+  assert.equal(decodeURIComponent(waUrl.slice('https://wa.me/?text='.length)), serviceRes.narrative);
+
+  assert.equal(validateShareTemplateInput('').valid, false);
+  assert.equal(validateShareTemplateInput('abc').valid, false);
+  assert.equal(validateShareTemplateInput('a'.repeat(3001)).valid, false);
+  assert.equal(validateShareTemplateInput(DEFAULT_PRODUCT_SHARE_TEMPLATE).valid, true);
+});
 

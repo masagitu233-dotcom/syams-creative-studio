@@ -9,6 +9,7 @@ import type {
   PortfolioItem,
   ServiceCategory,
   ServiceItem,
+  ShareTemplateKind,
   SiteSettings,
   VisualThemeMode,
 } from '../types/studio';
@@ -1444,6 +1445,401 @@ export function validateOptionalSocialUrls(input: OptionalSocialUrlsInput): Vali
     errors,
   };
 }
+
+export interface ShareableCatalogItem {
+  id: string;
+  slug: string;
+  isPublished?: boolean;
+}
+
+export function resolveCatalogShareIdentifier(
+  item: Pick<ShareableCatalogItem, 'id' | 'slug'>,
+  allItems?: ReadonlyArray<ShareableCatalogItem>
+): string {
+  const cleanSlug = (item.slug || '').trim();
+  const cleanId = (item.id || '').trim();
+
+  if (cleanSlug) {
+    const hasSlugCollision =
+      Array.isArray(allItems) &&
+      allItems.some(
+        (other) =>
+          other.isPublished !== false &&
+          other.id !== item.id &&
+          (other.slug || '').trim().toLowerCase() === cleanSlug.toLowerCase()
+      );
+    if (!hasSlugCollision || !cleanId) {
+      return cleanSlug;
+    }
+  }
+
+  return cleanId || cleanSlug;
+}
+
+export function resolveCatalogSharePath(
+  basePath: '/produk' | '/layanan',
+  item: Pick<ShareableCatalogItem, 'id' | 'slug'>,
+  allItems?: ReadonlyArray<ShareableCatalogItem>
+): string {
+  const identifier = resolveCatalogShareIdentifier(item, allItems);
+  if (!identifier) return basePath;
+  return `${basePath}/${encodeURIComponent(identifier)}`;
+}
+
+export function buildCatalogShareUrl(
+  basePath: '/produk' | '/layanan',
+  item: Pick<ShareableCatalogItem, 'id' | 'slug'>,
+  origin: string,
+  allItems?: ReadonlyArray<ShareableCatalogItem>
+): string {
+  const path = resolveCatalogSharePath(basePath, item, allItems);
+  const cleanOrigin = (origin || '').trim().replace(/\/+$/, '');
+  if (!cleanOrigin) return path;
+  return `${cleanOrigin}${path}`;
+}
+
+export function findCatalogItemByUrlParam<T extends ShareableCatalogItem>(
+  items: ReadonlyArray<T>,
+  urlParam?: string | null
+): T | undefined {
+  if (!urlParam || typeof urlParam !== 'string') return undefined;
+  let decoded = urlParam.trim();
+  try {
+    decoded = decodeURIComponent(decoded).trim();
+  } catch {
+    // Keep raw trimmed string if malformed URI sequence
+  }
+  if (!decoded) return undefined;
+
+  const published = items.filter((item) => item.isPublished !== false);
+  const exactSlugMatch = published.find((item) => (item.slug || '').trim() === decoded);
+  if (exactSlugMatch) return exactSlugMatch;
+
+  const exactIdMatch = published.find((item) => (item.id || '').trim() === decoded);
+  if (exactIdMatch) return exactIdMatch;
+
+  const lower = decoded.toLowerCase();
+  return published.find(
+    (item) =>
+      (item.slug || '').trim().toLowerCase() === lower ||
+      (item.id || '').trim().toLowerCase() === lower
+  );
+}
+
+export function resolveProductShareIdentifier(
+  product: Pick<DigitalProductItem, 'id' | 'slug'>,
+  allProducts?: ReadonlyArray<Pick<DigitalProductItem, 'id' | 'slug' | 'isPublished'>>
+): string {
+  return resolveCatalogShareIdentifier(product, allProducts);
+}
+
+export function resolveProductSharePath(
+  product: Pick<DigitalProductItem, 'id' | 'slug'>,
+  allProducts?: ReadonlyArray<Pick<DigitalProductItem, 'id' | 'slug' | 'isPublished'>>
+): string {
+  return resolveCatalogSharePath('/produk', product, allProducts);
+}
+
+export function buildProductShareUrl(
+  product: Pick<DigitalProductItem, 'id' | 'slug'>,
+  origin: string,
+  allProducts?: ReadonlyArray<Pick<DigitalProductItem, 'id' | 'slug' | 'isPublished'>>
+): string {
+  return buildCatalogShareUrl('/produk', product, origin, allProducts);
+}
+
+export function findProductByUrlParam<
+  T extends Pick<DigitalProductItem, 'id' | 'slug' | 'isPublished'>
+>(products: ReadonlyArray<T>, urlParam?: string | null): T | undefined {
+  return findCatalogItemByUrlParam(products, urlParam);
+}
+
+export function resolveServiceShareIdentifier(
+  service: Pick<ServiceItem, 'id' | 'slug'>,
+  allServices?: ReadonlyArray<Pick<ServiceItem, 'id' | 'slug' | 'isPublished'>>
+): string {
+  return resolveCatalogShareIdentifier(service, allServices);
+}
+
+export function resolveServiceSharePath(
+  service: Pick<ServiceItem, 'id' | 'slug'>,
+  allServices?: ReadonlyArray<Pick<ServiceItem, 'id' | 'slug' | 'isPublished'>>
+): string {
+  return resolveCatalogSharePath('/layanan', service, allServices);
+}
+
+export function buildServiceShareUrl(
+  service: Pick<ServiceItem, 'id' | 'slug'>,
+  origin: string,
+  allServices?: ReadonlyArray<Pick<ServiceItem, 'id' | 'slug' | 'isPublished'>>
+): string {
+  return buildCatalogShareUrl('/layanan', service, origin, allServices);
+}
+
+export function findServiceByUrlParam<
+  T extends Pick<ServiceItem, 'id' | 'slug' | 'isPublished'>
+>(services: ReadonlyArray<T>, urlParam?: string | null): T | undefined {
+  return findCatalogItemByUrlParam(services, urlParam);
+}
+
+export interface ClipboardCopyDependencies {
+  writeClipboard?: (text: string) => Promise<void>;
+  execCopyFallback?: (text: string) => boolean;
+}
+
+export interface ClipboardCopyResult {
+  copied: boolean;
+  method: 'clipboard_api' | 'exec_command' | 'manual';
+}
+
+export async function performClipboardCopy(
+  text: string,
+  deps: ClipboardCopyDependencies = {}
+): Promise<ClipboardCopyResult> {
+  const value = (text || '').trim();
+  if (!value) {
+    return { copied: false, method: 'manual' };
+  }
+
+  if (deps.writeClipboard) {
+    try {
+      await deps.writeClipboard(value);
+      return { copied: true, method: 'clipboard_api' };
+    } catch {
+      // Fall through to execCommand fallback
+    }
+  }
+
+  if (deps.execCopyFallback) {
+    try {
+      if (deps.execCopyFallback(value)) {
+        return { copied: true, method: 'exec_command' };
+      }
+    } catch {
+      // Fall through to manual fallback UI
+    }
+  }
+
+  return { copied: false, method: 'manual' };
+}
+
+// -----------------------------------------------------------------------------
+// Share Narrative Templates & Dynamic Variable Substitution
+// -----------------------------------------------------------------------------
+
+export type ShareTemplateVariableKey =
+  | 'name'
+  | 'description'
+  | 'price'
+  | 'category'
+  | 'link'
+  | 'brand';
+
+export interface ShareTemplateVariableMeta {
+  key: ShareTemplateVariableKey;
+  token: `{${ShareTemplateVariableKey}}`;
+  label: string;
+  description: string;
+}
+
+export const SHARE_TEMPLATE_VARIABLES: ReadonlyArray<ShareTemplateVariableMeta> = [
+  {
+    key: 'name',
+    token: '{name}',
+    label: 'Nama Item',
+    description: 'Nama produk atau layanan.',
+  },
+  {
+    key: 'description',
+    token: '{description}',
+    label: 'Deskripsi Singkat',
+    description: 'Ringkasan singkat produk atau layanan.',
+  },
+  {
+    key: 'price',
+    token: '{price}',
+    label: 'Harga',
+    description: 'Harga produk atau estimasi tarif layanan.',
+  },
+  {
+    key: 'category',
+    token: '{category}',
+    label: 'Kategori',
+    description: 'Label kategori produk atau layanan.',
+  },
+  {
+    key: 'link',
+    token: '{link}',
+    label: 'Tautan Detail',
+    description: 'URL unik menuju halaman detail item.',
+  },
+  {
+    key: 'brand',
+    token: '{brand}',
+    label: 'Nama Merek',
+    description: 'Identitas merek studio (OSAMA CREATIVE STUDIO).',
+  },
+];
+
+export const DEFAULT_PRODUCT_SHARE_TEMPLATE = `✨ **{name}**
+
+Sedang mencari produk yang sesuai dengan kebutuhan Anda?
+
+{description}
+
+Temukan informasi lebih lanjut mengenai produk ini melalui halaman berikut:
+
+🔎 Lihat detail produk:
+{link}
+
+🛒 Tertarik untuk memilikinya? Kunjungi halaman produk dan ikuti informasi pemesanan yang tersedia.
+
+**OSAMA CREATIVE STUDIO**
+_Ide Kreatif, Solusi Digital._`;
+
+export const DEFAULT_SERVICE_SHARE_TEMPLATE = `✨ **Layanan {name}**
+
+Sedang membutuhkan solusi yang sesuai dengan kebutuhan Anda?
+
+{description}
+
+OSAMA CREATIVE STUDIO siap membantu menghadirkan solusi kreatif dan digital untuk kebutuhan Anda.
+
+🔎 Lihat detail layanan:
+{link}
+
+📩 Tertarik menggunakan layanan ini? Kunjungi halaman detail untuk mengetahui informasi selengkapnya dan melakukan konsultasi atau pemesanan.
+
+**OSAMA CREATIVE STUDIO**
+_Ide Kreatif, Solusi Digital._`;
+
+export function getDefaultShareTemplate(kind: ShareTemplateKind): string {
+  return kind === 'service'
+    ? DEFAULT_SERVICE_SHARE_TEMPLATE
+    : DEFAULT_PRODUCT_SHARE_TEMPLATE;
+}
+
+export function resolveShareTemplateText(
+  kind: ShareTemplateKind,
+  customTemplate?: string | null
+): string {
+  const trimmed = typeof customTemplate === 'string' ? customTemplate.trim() : '';
+  return trimmed.length > 0 ? trimmed : getDefaultShareTemplate(kind);
+}
+
+export interface ShareNarrativeVariables {
+  name?: string;
+  description?: string;
+  price?: string;
+  category?: string;
+  link?: string;
+  brand?: string;
+}
+
+export function renderShareNarrative(
+  template: string,
+  variables: ShareNarrativeVariables
+): string {
+  const source = (template || '').replace(/\r\n/g, '\n');
+  if (!source.trim()) return '';
+
+  const normalizedMap: Record<ShareTemplateVariableKey, string> = {
+    name: (variables.name || '').trim(),
+    description: (variables.description || '').trim(),
+    price: (variables.price || '').trim(),
+    category: (variables.category || '').trim(),
+    link: (variables.link || '').trim(),
+    brand: (variables.brand || 'OSAMA CREATIVE STUDIO').trim(),
+  };
+
+  const substituted = source.replace(
+    /\{(name|description|price|category|link|brand)\}/gi,
+    (_match, rawKey: string) => {
+      const key = rawKey.toLowerCase() as ShareTemplateVariableKey;
+      return normalizedMap[key] ?? '';
+    }
+  );
+
+  // Clean up spaces left behind by empty variables without breaking paragraph breaks
+  return substituted
+    .split('\n')
+    .map((line) => line.replace(/[^\S\r\n]{2,}/g, ' ').replace(/\s+$/g, ''))
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+export function buildProductShareNarrative(params: {
+  product: Pick<
+    DigitalProductItem,
+    'id' | 'slug' | 'title' | 'summary' | 'price' | 'showPrice' | 'category'
+  >;
+  origin: string;
+  allProducts?: ReadonlyArray<Pick<DigitalProductItem, 'id' | 'slug' | 'isPublished'>>;
+  template?: string | null;
+  brandName?: string;
+}): { shareUrl: string; narrative: string } {
+  const shareUrl = buildProductShareUrl(params.product, params.origin, params.allProducts);
+  const template = resolveShareTemplateText('product', params.template);
+  const priceText =
+    params.product.showPrice && Number.isFinite(params.product.price) && params.product.price >= 0
+      ? formatRupiah(params.product.price)
+      : '';
+  const narrative = renderShareNarrative(template, {
+    name: params.product.title,
+    description: params.product.summary,
+    price: priceText,
+    category: DIGITAL_PRODUCT_CATEGORY_LABELS[params.product.category] || '',
+    link: shareUrl,
+    brand: params.brandName || 'OSAMA CREATIVE STUDIO',
+  });
+  return { shareUrl, narrative };
+}
+
+export function buildServiceShareNarrative(params: {
+  service: Pick<
+    ServiceItem,
+    'id' | 'slug' | 'title' | 'shortDescription' | 'priceLabel' | 'category'
+  >;
+  origin: string;
+  allServices?: ReadonlyArray<Pick<ServiceItem, 'id' | 'slug' | 'isPublished'>>;
+  template?: string | null;
+  brandName?: string;
+}): { shareUrl: string; narrative: string } {
+  const shareUrl = buildServiceShareUrl(params.service, params.origin, params.allServices);
+  const template = resolveShareTemplateText('service', params.template);
+  const narrative = renderShareNarrative(template, {
+    name: params.service.title,
+    description: params.service.shortDescription,
+    price: params.service.priceLabel || '',
+    category: SERVICE_CATEGORY_LABELS[params.service.category] || '',
+    link: shareUrl,
+    brand: params.brandName || 'OSAMA CREATIVE STUDIO',
+  });
+  return { shareUrl, narrative };
+}
+
+export function buildWhatsappShareIntentUrl(narrative: string): string {
+  const text = (narrative || '').trim();
+  if (!text) return 'https://wa.me/';
+  return `https://wa.me/?text=${encodeURIComponent(text)}`;
+}
+
+export function validateShareTemplateInput(template: string): ValidationResult {
+  const errors: Record<string, string> = {};
+  const trimmed = (template || '').trim();
+  if (trimmed.length < 5) {
+    errors.template = 'Template narasi bagikan minimal 5 karakter.';
+  } else if (trimmed.length > 3000) {
+    errors.template = 'Template narasi bagikan maksimal 3000 karakter.';
+  }
+  return {
+    valid: Object.keys(errors).length === 0,
+    errors,
+  };
+}
+
+
 
 
 

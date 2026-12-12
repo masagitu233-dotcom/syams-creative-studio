@@ -5,9 +5,13 @@ import { useDesign } from '../contexts/DesignContext';
 import { StudioImage } from '../components/StudioImage';
 import { MediaGallerySection } from '../components/MediaGallerySection';
 import { ServiceCard } from '../components/ServiceCard';
+import { ShareServiceButton } from '../components/ShareProductButton';
 import { SectionHeader } from '../components/SectionHeader';
 import { FadeScroll } from '../components/FadeScroll';
-import { SERVICE_CATEGORY_LABELS } from '../utils/studioLogic';
+import {
+  findServiceByUrlParam,
+  SERVICE_CATEGORY_LABELS,
+} from '../utils/studioLogic';
 import { getAspectClass } from '../utils/designSystem';
 
 export function ServiceDetailPage() {
@@ -16,9 +20,9 @@ export function ServiceDetailPage() {
   const { design, viewport } = useDesign();
   const detailCfg = design.otherPages.detailPages;
 
-  const service = services.find((item) => item.slug === slug || item.id === slug);
+  const service = findServiceByUrlParam(services, slug);
   const otherServices = services
-    .filter((item) => item.id !== service?.id)
+    .filter((item) => item.isPublished && item.id !== service?.id)
     .slice(0, detailCfg.relatedColsDesktop);
 
   if (loadingServices && !service) {
@@ -124,9 +128,12 @@ export function ServiceDetailPage() {
               } p-4 sm:p-5 lg:p-6 flex flex-col justify-between gap-4`}
             >
               <div className="space-y-2">
-                <p className="nb-kicker">
-                  {SERVICE_CATEGORY_LABELS[service.category]} · Estimasi {service.estimatedTurnaround}
-                </p>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="nb-kicker truncate">
+                    {SERVICE_CATEGORY_LABELS[service.category]} · Estimasi {service.estimatedTurnaround}
+                  </p>
+                  <ShareServiceButton service={service} variant="detail" />
+                </div>
                 <h1 className="font-display font-bold text-xl sm:text-2xl text-[#171717] leading-snug">
                   {service.title}
                 </h1>

@@ -20,6 +20,7 @@ import {
   Plus,
   RefreshCw,
   Settings,
+  Share2,
   ShoppingBag,
   X,
 } from 'lucide-react';
@@ -48,6 +49,7 @@ import { AdminPortfolioPanel } from '../components/admin/AdminPortfolioPanel';
 import { AdminMediaPanel } from '../components/admin/AdminMediaPanel';
 import { AdminFaqPanel } from '../components/admin/AdminFaqPanel';
 import { AdminSettingsPanel } from '../components/admin/AdminSettingsPanel';
+import { AdminShareTemplatesPanel } from '../components/admin/AdminShareTemplatesPanel';
 import { AdminDesignStudioPanel } from '../components/admin/design/AdminDesignStudioPanel';
 import { AdminLogsPanel } from '../components/admin/AdminLogsPanel';
 import { ToastStack } from '../components/ToastStack';
@@ -70,6 +72,7 @@ type AdminTab =
   | 'products'
   | 'services'
   | 'orders'
+  | 'share_templates'
   | 'settings'
   | 'portfolio'
   | 'faqs'
@@ -90,6 +93,7 @@ const ADMIN_NAV_ITEMS: AdminNavItem[] = [
   { id: 'products', path: '/admin/produk', label: 'Kelola Produk Digital', icon: Package, group: 'primary' },
   { id: 'services', path: '/admin/layanan', label: 'Kelola Layanan', icon: Briefcase, group: 'primary' },
   { id: 'orders', path: '/admin/pesanan', label: 'Kelola Pesanan', icon: ShoppingBag, group: 'primary' },
+  { id: 'share_templates', path: '/admin/narasi-bagikan', label: 'Pengaturan Narasi Bagikan', icon: Share2, group: 'primary' },
   { id: 'settings', path: '/admin/pengaturan', label: 'Pengaturan Website', icon: Settings, group: 'primary' },
   { id: 'portfolio', path: '/admin/portofolio', label: 'Portofolio', icon: FolderKanban, group: 'secondary' },
   { id: 'faqs', path: '/admin/faq', label: 'FAQ', icon: HelpCircle, group: 'secondary' },
@@ -835,6 +839,14 @@ export function AdminDashboardPage() {
                   </button>
                   <button
                     type="button"
+                    onClick={() => goToTab('share_templates')}
+                    className="nb-btn nb-btn-surface px-3.5 py-2 text-xs"
+                  >
+                    <Share2 className="w-3.5 h-3.5" />
+                    Narasi Bagikan
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => goToTab('settings')}
                     className="nb-btn nb-btn-surface px-3.5 py-2 text-xs"
                   >
@@ -1029,6 +1041,19 @@ export function AdminDashboardPage() {
           {activeTab === 'faqs' && (
             <AdminFaqPanel
               faqs={faqs}
+              actor={actor}
+              onRefresh={async () => {
+                await loadDashboardData();
+              }}
+              onToast={pushToast}
+            />
+          )}
+
+          {activeTab === 'share_templates' && (
+            <AdminShareTemplatesPanel
+              products={products}
+              services={services}
+              studioName={settings.studioName}
               actor={actor}
               onRefresh={async () => {
                 await loadDashboardData();

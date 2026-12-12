@@ -200,11 +200,23 @@ export interface ActivityLog {
     | 'faq'
     | 'site_settings'
     | 'site_design'
+    | 'share_template'
     | 'admin'
     | 'contact';
   entityId: string;
   summary: string;
   createdAt?: unknown;
+}
+
+export type ShareTemplateKind = 'product' | 'service';
+
+export interface ShareTemplateDoc {
+  id: ShareTemplateKind;
+  type: ShareTemplateKind;
+  template: string;
+  isPublished: boolean;
+  updatedBy?: string;
+  updatedAt?: unknown;
 }
 
 export interface ContactMessage {

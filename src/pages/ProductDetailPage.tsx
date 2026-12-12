@@ -13,12 +13,14 @@ import { useDesign } from '../contexts/DesignContext';
 import { StudioImage } from '../components/StudioImage';
 import { MediaGallerySection } from '../components/MediaGallerySection';
 import { ProductCard } from '../components/ProductCard';
+import { ShareProductButton } from '../components/ShareProductButton';
 import { SectionHeader } from '../components/SectionHeader';
 import { FadeScroll } from '../components/FadeScroll';
 import {
   buildProductWhatsappMessage,
   buildWhatsappLink,
   DIGITAL_PRODUCT_CATEGORY_LABELS,
+  findProductByUrlParam,
   formatRupiah,
 } from '../utils/studioLogic';
 import { getAspectClass } from '../utils/designSystem';
@@ -40,9 +42,7 @@ export function ProductDetailPage() {
     );
   }
 
-  const product = products.find(
-    (item) => item.isPublished && (item.slug === slug || item.id === slug)
-  );
+  const product = findProductByUrlParam(products, slug);
 
   if (!product) {
     return (
@@ -142,9 +142,12 @@ export function ProductDetailPage() {
               } p-4 sm:p-5 lg:p-6 flex flex-col justify-between gap-4`}
             >
               <div className="space-y-1.5">
-                <p className="nb-kicker">
-                  {DIGITAL_PRODUCT_CATEGORY_LABELS[product.category]}
-                </p>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="nb-kicker truncate">
+                    {DIGITAL_PRODUCT_CATEGORY_LABELS[product.category]}
+                  </p>
+                  <ShareProductButton product={product} variant="detail" />
+                </div>
                 <h1 className="font-display font-bold text-xl sm:text-2xl text-[#171717] leading-snug">
                   {product.title}
                 </h1>

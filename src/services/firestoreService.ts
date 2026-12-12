@@ -29,12 +29,16 @@ import {
 import { INITIAL_DIGITAL_PRODUCTS, PRODUCT_IMAGES } from '../data/digitalProducts';
 import {
   appendMediaCacheVersion,
+  DEFAULT_PRODUCT_SHARE_TEMPLATE,
+  DEFAULT_SERVICE_SHARE_TEMPLATE,
   formatServicePriceLabel,
+  getDefaultShareTemplate,
   normalizeVisualTheme,
   normalizeWhatsappNumber,
   sanitizeExternalUrl,
   sanitizeHttpUrl,
   slugify,
+  validateShareTemplateInput,
 } from '../utils/studioLogic';
 import type {
   ActivityLog,
@@ -50,6 +54,8 @@ import type {
   OrderStatus,
   PortfolioItem,
   ServiceItem,
+  ShareTemplateDoc,
+  ShareTemplateKind,
   SiteSettings,
   VisualThemeMode,
 } from '../types/studio';
@@ -1811,4 +1817,201 @@ export async function publishSiteDesignByAdmin(
     handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
+
+// -----------------------------------------------------------------------------
+// Share Narrative Templates (share_templates: product / service isolated docs)
+// -----------------------------------------------------------------------------
+
+export function subscribePublicShareTemplates(
+  onData: (templates: Record<ShareTemplateKind, string>) => void,
+  onError: (err: unknown) => void
+): Unsubscribe {
+  const q = query(
+    collection(db, 'share_templates'),
+    where('isPublished', '==', true),
+    limit(5)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const result: Record<ShareTemplateKind, string> = {
+        product: DEFAULT_PRODUCT_SHARE_TEMPLATE,
+        service: DEFAULT_SERVICE_SHARE_TEMPLATE,
+      };
+      for (const docSnap of snap.docs) {
+        const data = docSnap.data() as Partial<ShareTemplateDoc>;
+        const text = typeof data.template === 'string' ? data.template.trim() : '';
+        if (!text) continue;
+        if (docSnap.id === 'product' && (data.type === 'product' || !data.type)) {
+          result.product = text;
+        } else if (docSnap.id === 'service' && (data.type === 'service' || !data.type)) {
+          result.service = text;
+        }
+      }
+      onData(result);
+    },
+    (error) => {
+      onError(error);
+      try {
+        handleFirestoreError(error, OperationType.LIST, 'share_templates');
+      } catch {
+        // Fallback to default templates cleanly in StudioDataContext
+      }
+    }
+  );
+}
+
+export async function fetchAdminShareTemplates(): Promise<
+  Record<ShareTemplateKind, ShareTemplateDoc>
+> {
+  const path = 'share_templates';
+  try {
+    const [prodSnap, svcSnap] = await Promise.all([
+      getDoc(doc(db, 'share_templates', 'product')),
+      getDoc(doc(db, 'share_templates', 'service')),
+    ]);
+
+    const buildDoc = (
+      kind: ShareTemplateKind,
+      snap: Awaited<ReturnType<typeof getDoc>>
+    ): ShareTemplateDoc => {
+      if (!snap.exists()) {
+        return {
+          id: kind,
+          type: kind,
+          template: getDefaultShareTemplate(kind),
+          isPublished: true,
+        };
+      }
+      const data = snap.data() as Partial<ShareTemplateDoc>;
+      return {
+        id: kind,
+        type: kind,
+        template:
+          typeof data.template === 'string' && data.template.trim().length > 0
+            ? data.template
+            : getDefaultShareTemplate(kind),
+        isPublished: data.isPublished !== false,
+        updatedBy: data.updatedBy,
+        updatedAt: data.updatedAt,
+      };
+    };
+
+    return {
+      product: buildDoc('product', prodSnap),
+      service: buildDoc('service', svcSnap),
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function saveShareTemplateByAdmin(
+  kind: ShareTemplateKind,
+  template: string,
+  actor: { uid: string; email: string }
+): Promise<ShareTemplateDoc> {
+  const path = `share_templates/${kind}`;
+  const validation = validateShareTemplateInput(template);
+  if (!validation.valid) {
+    throw new Error(validation.errors.template || 'Template narasi bagikan tidak valid.');
+  }
+
+  const cleanTemplate = template.replace(/\r\n/g, '\n').trim().slice(0, 3000);
+  const updatedBy = (actor.email || actor.uid || 'admin').trim().slice(0, 200);
+
+  try {
+    const ref = doc(db, 'share_templates', kind);
+    const existing = await getDoc(ref);
+
+    if (existing.exists()) {
+      await updateDoc(ref, {
+        template: cleanTemplate,
+        isPublished: true,
+        updatedBy,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(ref, {
+        type: kind,
+        template: cleanTemplate,
+        isPublished: true,
+        updatedBy,
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    const label = kind === 'service' ? 'Layanan' : 'Produk Digital';
+    await logAdminActivity({
+      actorUid: actor.uid,
+      actorEmail: actor.email,
+      action: 'UPDATE_SHARE_TEMPLATE',
+      entityType: 'share_template',
+      entityId: kind,
+      summary: `Memperbarui template narasi bagikan untuk ${label}.`,
+    });
+
+    return {
+      id: kind,
+      type: kind,
+      template: cleanTemplate,
+      isPublished: true,
+      updatedBy,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function resetShareTemplateByAdmin(
+  kind: ShareTemplateKind,
+  actor: { uid: string; email: string }
+): Promise<ShareTemplateDoc> {
+  const path = `share_templates/${kind}`;
+  const defaultTemplate = getDefaultShareTemplate(kind);
+  const updatedBy = (actor.email || actor.uid || 'admin').trim().slice(0, 200);
+
+  try {
+    const ref = doc(db, 'share_templates', kind);
+    const existing = await getDoc(ref);
+
+    if (existing.exists()) {
+      await updateDoc(ref, {
+        template: defaultTemplate,
+        isPublished: true,
+        updatedBy,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(ref, {
+        type: kind,
+        template: defaultTemplate,
+        isPublished: true,
+        updatedBy,
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    const label = kind === 'service' ? 'Layanan' : 'Produk Digital';
+    await logAdminActivity({
+      actorUid: actor.uid,
+      actorEmail: actor.email,
+      action: 'RESET_SHARE_TEMPLATE',
+      entityType: 'share_template',
+      entityId: kind,
+      summary: `Mengembalikan template narasi bagikan ${label} ke bawaan default studio.`,
+    });
+
+    return {
+      id: kind,
+      type: kind,
+      template: defaultTemplate,
+      isPublished: true,
+      updatedBy,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
 

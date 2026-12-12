@@ -4,9 +4,11 @@ import { useStudioData } from '../contexts/StudioDataContext';
 import { useDesign } from '../contexts/DesignContext';
 import { STUDIO_IMAGES } from '../data/initialCatalog';
 import { StudioImage } from '../components/StudioImage';
+import { ShareServiceButton } from '../components/ShareProductButton';
 import { SectionHeader } from '../components/SectionHeader';
 import { FadeScroll } from '../components/FadeScroll';
 import { getDesignTextAlignClass } from '../utils/designSystem';
+import { resolveServiceSharePath } from '../utils/studioLogic';
 
 const VALUES = [
   {
@@ -234,21 +236,26 @@ export function AboutPage() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 items-stretch">
                 {services.map((srv, idx) => (
-                  <Link
+                  <article
                     key={srv.id}
-                    to={`/layanan/${srv.slug}`}
                     className="p-3.5 border-2 border-[#171717] bg-[#F8F8E1] hover:bg-[#F3C95B]/45 rounded-[4px] transition-colors flex flex-col justify-between gap-2 h-full"
                   >
-                    <div className="space-y-1">
+                    <Link
+                      to={resolveServiceSharePath(srv, services)}
+                      className="space-y-1 block focus-visible:outline-none"
+                    >
                       <p className="font-mono text-[11px] font-bold text-[#6C151E]">0{idx + 1}.</p>
                       <h3 className="font-display font-bold text-xs sm:text-sm text-[#171717] leading-snug line-clamp-2 min-h-[2.25rem]">
                         {srv.title}
                       </h3>
+                    </Link>
+                    <div className="flex items-center justify-between gap-1.5 pt-1">
+                      <p className="font-mono text-[11px] font-bold text-[#0F3D3A] tabular-nums truncate">
+                        {srv.priceLabel}
+                      </p>
+                      <ShareServiceButton service={srv} variant="card" />
                     </div>
-                    <p className="font-mono text-[11px] font-bold text-[#0F3D3A] tabular-nums">
-                      {srv.priceLabel}
-                    </p>
-                  </Link>
+                  </article>
                 ))}
               </div>
             </section>

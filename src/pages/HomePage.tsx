@@ -17,6 +17,7 @@ import { PortfolioModal } from '../components/PortfolioModal';
 import {
   DIGITAL_PRODUCT_CATEGORY_LABELS,
   filterDigitalProducts,
+  resolveServiceSharePath,
   SERVICE_CATEGORY_LABELS,
 } from '../utils/studioLogic';
 import {
@@ -536,7 +537,7 @@ export function HomePage() {
                     className={`h-full ${grid.isHorizontal ? 'w-52 shrink-0 snap-start' : ''}`}
                   >
                     <Link
-                      to={`/layanan/${srv.slug}`}
+                      to={resolveServiceSharePath(srv, services)}
                       className="group bg-[#F8F8E1] hover:bg-[#F3C95B]/55 border-2 border-[#171717] rounded-[4px] px-3 py-2.5 flex items-center justify-between gap-2 transition-colors h-full"
                     >
                       <div className="min-w-0">

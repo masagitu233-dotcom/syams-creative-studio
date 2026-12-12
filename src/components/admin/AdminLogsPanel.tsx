@@ -33,10 +33,13 @@ export function AdminLogsPanel({ logs }: AdminLogsPanelProps) {
         >
           <option value="all">Semua Entitas</option>
           <option value="order">Pesanan</option>
+          <option value="product">Produk Digital</option>
           <option value="service">Layanan</option>
           <option value="portfolio">Portofolio</option>
           <option value="media">Media Drive</option>
           <option value="faq">FAQ</option>
+          <option value="share_template">Narasi Bagikan</option>
+          <option value="site_design">Desain Website</option>
           <option value="site_settings">Pengaturan</option>
           <option value="contact">Kontak</option>
         </select>
